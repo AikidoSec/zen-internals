@@ -206,3 +206,21 @@ pub fn is_common_sql_string(user_input: &str) -> bool {
 
     false
 }
+
+// e.g. `1;` from `... LIMIT 1;`
+// A `;` that isn't the last character ends the statement early, e.g. `sku = 1; AND reserved < stock`
+pub fn is_digits_ending_with_semicolon(query: &str, user_input: &str) -> bool {
+    let Some(digits) = user_input.strip_suffix(';') else {
+        return false;
+    };
+
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+
+    let Some(prefix) = query.trim_ascii_end().strip_suffix(user_input) else {
+        return false;
+    };
+
+    !prefix.contains(user_input)
+}

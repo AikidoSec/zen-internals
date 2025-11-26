@@ -1573,4 +1573,32 @@ mod tests {
 
         assert!(result.detected, "{result:?}");
     }
+
+    #[test]
+    fn test_digits_ending_with_semicolon() {
+        not_injection!("SELECT id FROM records LIMIT 1;", "1;");
+        not_injection!("SELECT id FROM records LIMIT 10;", "10;");
+        not_injection!("SELECT id FROM records LIMIT 10;\n", "10;");
+        not_injection!("SELECT id FROM records WHERE id = 7 LIMIT 1;   ", "1;");
+        not_injection!("UPDATE records SET name = 'x' WHERE id = 42;", "42;");
+        not_injection!("DELETE FROM records WHERE id = 5;", "5;");
+
+        is_injection!("SELECT 1; SELECT 1;", "1;");
+        is_injection!("SELECT 1; SELECT 2;", "1; SELECT 2;");
+        is_injection!("SELECT id FROM records LIMIT 1;;", "1;");
+        is_injection!(
+            "SELECT id FROM records LIMIT 1; SELECT 2 FROM records LIMIT 1;",
+            "1;"
+        );
+        is_injection!(
+            "UPDATE inventory SET reserved = reserved + 1 WHERE sku = 1; AND reserved < stock",
+            "1;"
+        );
+        is_injection!(
+            "SELECT id FROM records LIMIT 1; DROP TABLE records;",
+            "1; DROP TABLE records;"
+        );
+        is_injection!("SELECT id FROM records LIMIT 1 ;", "1 ;");
+        is_injection!("SELECT id FROM records LIMIT 1; --", "1; --");
+    }
 }
