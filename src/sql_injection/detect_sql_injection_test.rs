@@ -915,6 +915,17 @@ mod tests {
     }
 
     #[test]
+    fn test_stringified_number_arrays() {
+        not_injection!(
+            "SELECT a1.attname FROM pg_constraint AS fk JOIN pg_attribute AS a1 \
+             ON a1.attrelid = fk.conrelid AND fk.conkey[1] = a1.attnum",
+            "[1]"
+        );
+        not_injection!("SELECT * FROM t WHERE ids = ARRAY[1, 2]", "[1, 2]");
+        is_injection!("SELECT * FROM t WHERE ids = ARRAY[1] OR 1=1", "[1] OR 1=1");
+    }
+
+    #[test]
     fn test_decimals() {
         is_injection!("with test as (
             select distinct 
