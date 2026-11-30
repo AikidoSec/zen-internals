@@ -155,7 +155,7 @@ pub fn is_common_sql_string(user_input: &str) -> bool {
     }
 
     // e.g. `[1]` or `[1, 2]`
-    if user_input.starts_with('[') && regex!(r"^\[[0-9]+(, ?[0-9]+)*\]$").is_match(user_input) {
+    if regex!(r"^\[[0-9]+(, ?[0-9]+)*\]$").is_match(user_input) {
         return true;
     }
 
