@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn test_stringified_number_arrays() {
-        for input in ["[1]", "[0]", "[1,2]", "[1, 2, 3]", "[12.34, 56.78]"] {
+        for input in ["[1]", "[0]", "[1,2]", "[1, 2, 3]"] {
             assert!(is_common_sql_string(input), "expected `{input}` to be safe");
         }
 
@@ -257,6 +257,7 @@ mod tests {
             "[1, 2",
             "[[1]]",
             "[1][2]",
+            "[12.34, 56.78]",
             "[,]",
             "[.]",
             "[-1]",

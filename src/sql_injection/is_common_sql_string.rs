@@ -154,10 +154,10 @@ pub fn is_common_sql_string(user_input: &str) -> bool {
         return true;
     }
 
-    // e.g. `[1]` or `[1, 2]` from a list of numbers sent as text, which matches `arr[1]` in a query
+    // e.g. `[1]` or `[1, 2]`
     if user_input.starts_with('[')
         && user_input.bytes().any(|b| b.is_ascii_digit())
-        && regex!(r"^\[[0-9., ]+\]$").is_match(user_input)
+        && regex!(r"^\[[0-9, ]+\]$").is_match(user_input)
     {
         return true;
     }
