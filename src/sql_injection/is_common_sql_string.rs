@@ -154,6 +154,11 @@ pub fn is_common_sql_string(user_input: &str) -> bool {
         return true;
     }
 
+    // e.g. `[1]` or `[1, 2]`
+    if regex!(r"^\[[0-9]+(, ?[0-9]+)*\]$").is_match(user_input) {
+        return true;
+    }
+
     if user_input.contains(".") {
         // Check if it is just a decimal (e.g. `16.2`)
         if regex!(r"^-?[0-9]+\.[0-9]+$").is_match(user_input) {

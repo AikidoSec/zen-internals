@@ -242,8 +242,40 @@ mod tests {
     fn test_stringified_arrays() {
         assert!(is_common_sql_string("[]"));
         assert!(!is_common_sql_string("[ ]"));
-        assert!(!is_common_sql_string("[1]"));
         assert!(!is_common_sql_string("[[]]"));
+    }
+
+    #[test]
+    fn test_stringified_number_arrays() {
+        for input in ["[1]", "[0]", "[1,2]", "[1, 2, 3]"] {
+            assert!(is_common_sql_string(input), "expected `{input}` to be safe");
+        }
+
+        for input in [
+            "[1",
+            "1]",
+            "[1, 2",
+            "[1,,2]",
+            "[1,]",
+            "[1 2]",
+            "[[1]]",
+            "[1][2]",
+            "[12.34, 56.78]",
+            "[,]",
+            "[.]",
+            "[-1]",
+            "[1,(2]",
+            "['1']",
+            "[1]--",
+            "[1];",
+            "[1] or 1=1",
+            "[1,\n2]",
+        ] {
+            assert!(
+                !is_common_sql_string(input),
+                "expected `{input}` to be scanned"
+            );
+        }
     }
 
     #[test]
