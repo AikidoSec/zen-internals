@@ -30,7 +30,7 @@ pub fn wasm_detect_js_injection(code: &str, userinput: &str, sourcetype: i32) ->
 #[wasm_bindgen]
 pub fn wasm_idor_analyze_sql(query: &str, dialect: i32) -> JsValue {
     match idor_analyze_sql(query, dialect) {
-        Ok(selects) => serde_wasm_bindgen::to_value(&selects).unwrap_or(JsValue::NULL),
+        Ok(analysis) => serde_wasm_bindgen::to_value(&analysis).unwrap_or(JsValue::NULL),
         Err(e) => {
             let obj = js_sys::Object::new();
             let _ = js_sys::Reflect::set(&obj, &"error".into(), &e.into());

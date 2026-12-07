@@ -7,12 +7,20 @@ use sqlparser::ast::{
     TableWithJoins, Value, ValueWithSpan, Visit, Visitor,
 };
 use sqlparser::parser::Parser;
-use sqlparser::tokenizer::{Location, Span, Token, Tokenizer};
+use sqlparser::tokenizer::{Location, Span, Token, TokenWithSpan, Tokenizer};
 use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdorAnalysis {
+    pub results: Vec<SqlQueryResult>,
+    pub shape_fingerprint: String,
+}
 
 /// Analyzes a SQL query for IDOR (Insecure Direct Object Reference) protection.
 ///
-/// Returns a list of `SqlQueryResult` entries, one per logical query. Each entry contains:
+/// Returns a query shape fingerprint and one `SqlQueryResult` per logical query. Each entry contains:
 /// - `kind`: The statement type ("select", "insert", "update", "delete")
 /// - `tables`: All tables referenced (with optional aliases)
 /// - `filters`: Equality filters extracted from WHERE clauses
@@ -43,8 +51,12 @@ use std::collections::HashSet;
 /// For MySQL's positional `?` placeholders, the 0-based position is tracked. For UPDATE
 /// statements, placeholders in SET assignments are counted first, so WHERE placeholders
 /// have correct offsets.
-pub fn idor_analyze_sql(query: &str, dialect: i32) -> Result<Vec<SqlQueryResult>, String> {
-    let (statements, placeholder_starts) = parse_sql(query, dialect)?;
+pub fn idor_analyze_sql(query: &str, dialect: i32) -> Result<IdorAnalysis, String> {
+    let ParsedSql {
+        statements,
+        placeholder_starts,
+        fingerprint,
+    } = parse_sql(query, dialect)?;
     let mut results = Vec::new();
 
     for stmt in &statements {
@@ -52,7 +64,45 @@ pub fn idor_analyze_sql(query: &str, dialect: i32) -> Result<Vec<SqlQueryResult>
         analyze_statement(stmt, &mut results, &placeholders)?;
     }
 
-    Ok(results)
+    Ok(IdorAnalysis {
+        results,
+        shape_fingerprint: format!("{fingerprint:016x}"),
+    })
+}
+
+fn query_shape_fingerprint(tokens: &[TokenWithSpan], dialect: i32) -> u64 {
+    let mut hash = DefaultHasher::new();
+    dialect.hash(&mut hash);
+    for token in tokens {
+        match &token.token {
+            Token::Whitespace(_) => continue,
+            Token::Number(..) => 0u8.hash(&mut hash),
+            Token::SingleQuotedString(_)
+            | Token::DoubleQuotedString(_)
+            | Token::TripleSingleQuotedString(_)
+            | Token::TripleDoubleQuotedString(_)
+            | Token::DollarQuotedString(_)
+            | Token::SingleQuotedRawStringLiteral(_)
+            | Token::DoubleQuotedRawStringLiteral(_)
+            | Token::TripleSingleQuotedRawStringLiteral(_)
+            | Token::TripleDoubleQuotedRawStringLiteral(_)
+            | Token::NationalStringLiteral(_)
+            | Token::QuoteDelimitedStringLiteral(_)
+            | Token::NationalQuoteDelimitedStringLiteral(_)
+            | Token::EscapedStringLiteral(_)
+            | Token::UnicodeStringLiteral(_) => 1u8.hash(&mut hash),
+            Token::SingleQuotedByteStringLiteral(_)
+            | Token::DoubleQuotedByteStringLiteral(_)
+            | Token::TripleSingleQuotedByteStringLiteral(_)
+            | Token::TripleDoubleQuotedByteStringLiteral(_)
+            | Token::HexStringLiteral(_) => 2u8.hash(&mut hash),
+            other => {
+                3u8.hash(&mut hash);
+                other.hash(&mut hash);
+            }
+        }
+    }
+    hash.finish()
 }
 
 /// Uses tokenizer locations instead of AST traversal. In `MATCH (...) AGAINST (?)`, sqlparser
@@ -93,15 +143,22 @@ fn mysql_placeholder_span(expr: &Expr) -> Option<Span> {
     }
 }
 
-fn parse_sql(query: &str, dialect: i32) -> Result<(Vec<Statement>, Vec<Location>), String> {
+struct ParsedSql {
+    statements: Vec<Statement>,
+    placeholder_starts: Vec<Location>,
+    fingerprint: u64,
+}
+
+fn parse_sql(query: &str, dialect: i32) -> Result<ParsedSql, String> {
     if query.trim().is_empty() {
         return Err("Empty query".to_string());
     }
 
-    let dialect = select_dialect_based_on_enum(dialect);
-    let tokens = Tokenizer::new(&*dialect, query)
+    let sql_dialect = select_dialect_based_on_enum(dialect);
+    let tokens = Tokenizer::new(&*sql_dialect, query)
         .tokenize_with_location()
         .map_err(|e| e.to_string())?;
+    let fingerprint = query_shape_fingerprint(&tokens, dialect);
     let placeholder_starts = tokens
         .iter()
         .filter_map(|token| match &token.token {
@@ -109,7 +166,7 @@ fn parse_sql(query: &str, dialect: i32) -> Result<(Vec<Statement>, Vec<Location>
             _ => None,
         })
         .collect();
-    let statements = Parser::new(&*dialect)
+    let statements = Parser::new(&*sql_dialect)
         .with_tokens_with_locations(tokens)
         .parse_statements()
         .map_err(|e| e.to_string())?;
@@ -118,7 +175,11 @@ fn parse_sql(query: &str, dialect: i32) -> Result<(Vec<Statement>, Vec<Location>
         return Err("No SQL statements found".to_string());
     }
 
-    Ok((statements, placeholder_starts))
+    Ok(ParsedSql {
+        statements,
+        placeholder_starts,
+        fingerprint,
+    })
 }
 
 fn analyze_statement(

@@ -284,7 +284,11 @@ assertEquals(
 );
 
 // Test IDOR SQL analysis
-function callIdorAnalyzeSql(query: string, dialect: number): unknown {
+function callIdorAnalyzeSql(query: string, dialect: number): {
+    results?: unknown[];
+    shapeFingerprint?: string;
+    error?: string;
+} {
     const [queryPtr, queryLen] = getBufferAndLength(query);
     const resultPtr = lib.symbols.idor_analyze_sql_ffi(queryPtr, queryLen, dialect);
     const result = new Deno.UnsafePointerView(resultPtr!).getCString();
@@ -293,12 +297,12 @@ function callIdorAnalyzeSql(query: string, dialect: number): unknown {
 }
 
 assertEquals(
-    callIdorAnalyzeSql("SELECT * FROM users WHERE tenant_id = $1", 9),
+    callIdorAnalyzeSql("SELECT * FROM users WHERE tenant_id = $1", 9).results,
     [{ kind: "select", tables: [{ name: "users" }], filters: [{ column: "tenant_id", value: "$1", is_placeholder: true }] }]
 );
 
 assertEquals(
-    callIdorAnalyzeSql("INSERT INTO users (name, email) VALUES ('test', 'test@example.com')", 9),
+    callIdorAnalyzeSql("INSERT INTO users (name, email) VALUES ('test', 'test@example.com')", 9).results,
     [{ kind: "insert", tables: [{ name: "users" }], filters: [], insert_columns: [[{ column: "name", value: "test", is_placeholder: false }, { column: "email", value: "test@example.com", is_placeholder: false }]] }]
 );
 
@@ -325,9 +329,13 @@ assertEquals(
 
 // Test transaction-related queries
 assertEquals(
-    callIdorAnalyzeSql("COMMIT", 9),
+    callIdorAnalyzeSql("COMMIT", 9).results,
     []
 );
+
+const fingerprint = callIdorAnalyzeSql("SELECT * FROM users WHERE id = 1", 9).shapeFingerprint;
+assertEquals(/^[0-9a-f]{16}$/.test(fingerprint ?? ""), true);
+assertEquals(callIdorAnalyzeSql("SELECT * FROM users WHERE id = 2", 9).shapeFingerprint, fingerprint);
 
 const ipMatcherNetworks = ["10.0.0.0/8", "2001:db8::/32", "not-a-network"];
 const ipMatcherInput = new TextEncoder().encode(ipMatcherNetworks.join("\n"));

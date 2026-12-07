@@ -174,7 +174,7 @@ pub unsafe extern "C" fn idor_analyze_sql_ffi(
         };
 
         let json = match idor_analyze_sql(query_str, dialect) {
-            Ok(results) => serde_json::to_string(&results).unwrap_or_else(error_json),
+            Ok(analysis) => serde_json::to_string(&analysis).unwrap_or_else(error_json),
             Err(e) => error_json(e),
         };
 
