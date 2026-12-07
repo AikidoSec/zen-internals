@@ -1,7 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use crate::idor::idor_analyze_sql::idor_analyze_sql;
     use crate::idor::sql_query_result::{FilterColumn, InsertColumn, SqlQueryResult, TableRef};
+
+    fn idor_analyze_sql(query: &str, dialect: i32) -> Result<Vec<SqlQueryResult>, String> {
+        crate::idor::idor_analyze_sql::idor_analyze_sql(query, dialect)
+            .map(|analysis| analysis.results)
+    }
 
     #[test]
     fn test_simple_select() {

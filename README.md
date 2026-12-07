@@ -140,7 +140,7 @@ By default, the function expects the input to be JavaScript code (CJS or ESM). T
 
 #### IDOR SQL analysis
 
-Analyzes SQL queries to extract tables and filters for IDOR (Insecure Direct Object Reference) protection.
+Analyzes SQL queries to extract tables and filters for IDOR (Insecure Direct Object Reference) protection. Returns `{ results, shapeFingerprint }` or `{ error }`.
 
 ```js
 const { wasm_idor_analyze_sql } = require("./some-directory/zen_internals");
@@ -150,12 +150,12 @@ const result = wasm_idor_analyze_sql(
     9, // PostgreSQL dialect
 );
 
-console.log(JSON.parse(result));
+console.log(result.results);
 // [
 //   {
 //     kind: "select",
 //     tables: [{ name: "users", alias: "u" }],
-//     filters: [{ table: "u", column: "tenant_id", value: "$1" }]
+//     filters: [{ table: "u", column: "tenant_id", value: "$1", is_placeholder: true }]
 //   }
 // ]
 
@@ -164,7 +164,7 @@ const insertResult = wasm_idor_analyze_sql(
     9,
 );
 
-console.log(JSON.parse(insertResult));
+console.log(insertResult.results);
 // [
 //   {
 //     kind: "insert",
@@ -181,7 +181,7 @@ const joinResult = wasm_idor_analyze_sql(
     9,
 );
 
-console.log(JSON.parse(joinResult));
+console.log(joinResult.results);
 // [
 //   {
 //     kind: "select",
@@ -194,7 +194,31 @@ console.log(JSON.parse(joinResult));
 // ]
 ```
 
+##### Query shape fingerprint
+
+```js
+const first = wasm_idor_analyze_sql("SELECT * FROM users WHERE id = 1", 9);
+console.log(JSON.stringify(first, null, 2));
+// {
+//   "results": [{
+//     "kind": "select",
+//     "tables": [{ "name": "users" }],
+//     "filters": [{ "column": "id", "value": "1", "is_placeholder": false }]
+//   }],
+//   "shapeFingerprint": "71cc550cfc882c72"
+// }
+
+console.log(wasm_idor_analyze_sql("SELECT * FROM users WHERE id = 2", 9).shapeFingerprint); // 71cc550cfc882c72
+console.log(wasm_idor_analyze_sql("SELECT * FROM users WHERE id = 3", 9).shapeFingerprint); // 71cc550cfc882c72
+
+console.log(wasm_idor_analyze_sql("SELECT * FROM users WHERE id = $1", 9).shapeFingerprint); // d0f9f58d9f16a62a
+console.log(wasm_idor_analyze_sql("SELECT * FROM users WHERE id = $1", 9).shapeFingerprint); // d0f9f58d9f16a62a
+// Use the fingerprint to spot cache misses when inline values change the SQL text.
+```
+
 ## FFI IDOR SQL analysis
+
+The FFI returns the same `{ results, shapeFingerprint }` or `{ error }` as WASM, encoded as JSON.
 
 ```py
 import ctypes
@@ -219,7 +243,7 @@ def analyze_sql(query_str, dialect):
     finally:
         zen_internals.free_string(result_ptr)
 
-print(analyze_sql("SELECT * FROM users u WHERE u.tenant_id = $1", 9))
+print(analyze_sql("SELECT * FROM users u WHERE u.tenant_id = $1", 9)["results"])
 # [
 #   {
 #     "kind": "select",
@@ -228,7 +252,7 @@ print(analyze_sql("SELECT * FROM users u WHERE u.tenant_id = $1", 9))
 #   }
 # ]
 
-print(analyze_sql("INSERT INTO users (name, tenant_id) VALUES ('John', $1)", 9))
+print(analyze_sql("INSERT INTO users (name, tenant_id) VALUES ('John', $1)", 9)["results"])
 # [
 #   {
 #     "kind": "insert",
