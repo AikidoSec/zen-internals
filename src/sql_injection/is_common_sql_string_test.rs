@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use crate::sql_injection::is_common_sql_string::is_common_sql_string;
+    use crate::sql_injection::is_common_sql_string::is_digits_ending_with_semicolon;
     use crate::sql_injection::is_common_sql_string::COMMON_SQL_STRINGS;
 
     #[test]
@@ -466,6 +467,28 @@ mod tests {
         assert!(!is_common_sql_string("1 )"));
         assert!(!is_common_sql_string("1) --"));
         assert!(!is_common_sql_string("1)--"));
+    }
+
+    #[test]
+    fn test_digits_ending_with_semicolon() {
+        assert!(is_digits_ending_with_semicolon("SELECT 1;", "1;"));
+        assert!(is_digits_ending_with_semicolon("SELECT 12345;", "12345;"));
+        assert!(is_digits_ending_with_semicolon("SELECT 1; \n", "1;"));
+
+        // The semicolon separates statements instead of terminating the final one
+        assert!(!is_digits_ending_with_semicolon(
+            "SELECT 1; SELECT 1;",
+            "1;"
+        ));
+        assert!(!is_digits_ending_with_semicolon(
+            "SELECT 1; SELECT 2;",
+            "1;"
+        ));
+
+        assert!(!is_digits_ending_with_semicolon("SELECT 1;", "1;;"));
+        assert!(!is_digits_ending_with_semicolon("SELECT 1 ;", "1 ;"));
+        assert!(!is_digits_ending_with_semicolon("SELECT ;1;", ";1"));
+        assert!(!is_digits_ending_with_semicolon("SELECT 1;--", "1;--"));
     }
 
     #[test]
